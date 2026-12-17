@@ -1,5 +1,5 @@
 ---
-source_sha: "22c9c854fa47"
+source_sha: "ee20b459e399"
 ---
 
 # Der Capability-Katalog { #the-capability-catalog }
@@ -168,7 +168,7 @@ Der Code-Modus erhält diese Stopps über die Sandbox-Grenze hinweg.
 | `phone_calls` | [Telefonanrufe](../voice.md#telephone-calls) | channels | `get_phone_contact_policy`, `call_me`, `list_phone_transfer_contacts`, `transfer_phone_call`, `end_phone_call` | `endpoint_id` | — | — |
 | `ask_user` | Rückfragen | utility | `ask_user_question` | — | — | auf dem Bildschirm |
 | `drafts` | Entwürfe | utility | `write_draft` | — | — | nicht verfügbar |
-| `follow_ups` | Nächste Schritte | utility | `suggest_next_steps`, `propose_setup` | — | — | nicht verfügbar |
+| `follow_ups` | Nächste Schritte | utility | `offer_buttons`, `suggest_next_steps`, `propose_setup` | — | — | nicht verfügbar |
 
 Sieben davon haben absichtlich keine Tools. `thinking` verändert, wie das Modell
 arbeitet, statt was es erreichen kann, `clock` schreibt das Datum in die
@@ -242,7 +242,7 @@ ein Eval anhält und aufzeichnet:
 | `drafts` | `write_draft` |
 | `excel` | `excel_append_rows` |
 | `external_acp` | `run_acp_agent`, `inspect_acp_agent` |
-| `follow_ups` | `suggest_next_steps`, `propose_setup` |
+| `follow_ups` | `offer_buttons`, `suggest_next_steps`, `propose_setup` |
 | `gmail` | `gmail_create_draft`, `gmail_modify_labels`, `gmail_send_message` |
 | `google_calendar` | `google_calendar_create_event`, `google_calendar_update_event` |
 | `google_docs` | `google_docs_batch_update`, `google_docs_create` |
@@ -3309,19 +3309,17 @@ dessen zusammengesetzte id auf nichts auflöst, und `genai-prices` hält für
 veröffentlicht das Maximum, das ein Modell annehmen _kann_, und ein Deployment mit
 Beta- oder Tier-Beschränkung bekommt weniger.
 
-**Der Auslöser berücksichtigt, was jede Anfrage mitführt.** Er misst die
-Nachrichtenteile; eine Anfrage trägt außerdem die Instruktionen und jedes
-Tool-Schema. Bei einem echten Agent sah der Schätzer 60 Tokens, wo der
-Provider 3.865 abrechnete — der Overhead wird deshalb an jeder Antwort gemessen
-und das Fenster des Auslösers um ihn nach unten verschoben, und genau das lässt
-die Anzeige
-und den Auslöser eine Obergrenze beschreiben statt zwei.
+**Der Auslöser zählt, was jede Anfrage mitführt.** Eine Anfrage trägt außerdem
+die Instruktionen und jedes Tool-Schema, die die Nachrichtenteile allein nicht
+zeigen: Bei einem echten Agent sah der Schätzer 60 Tokens, wo der Provider 3.865
+abrechnete. Der Auslöser misst deshalb ab der Zahl, die der Provider für die
+letzte Anfrage gemeldet hat und die sie enthält, und schätzt nur, was danach kam.
 
-Er wartet auf eine Antwort, an der er messen kann, deshalb löst die erste Anfrage
-eines Runs allein anhand der Nachrichten aus. Und er gibt auf, wenn der Overhead
-allein bereits jenseits des Auslösers liegt: Keine Zusammenfassung kommt darunter,
-die Schemata stehen nicht in der Historie, und ein korrigiertes Fenster würde für
-immer bei jeder Anfrage eine Zusammenfassung einbringen.
+Vor der ersten Antwort eines Runs gibt es nichts, an dem er messen kann, deshalb
+zählt dessen erste Anfrage allein die Nachrichten. Und er gibt auf, wenn der
+Overhead allein bereits jenseits des Auslösers liegt: Keine Zusammenfassung kommt
+darunter, weil die Schemata nicht in der Historie stehen, und eine Anfrage danach
+würde für immer bei jeder Anfrage eine Zusammenfassung einkaufen.
 
 **Wenn sie aufgibt, sagt sie das.** Ein `context_window`, das kleiner ist als der
 Overhead des Agents selbst, ist dieser Fall, und nichts dagegen zu tun, ist auf dem
@@ -3332,6 +3330,11 @@ wählen. Einmal pro Run, weil es eine Konfiguration beschreibt statt eines
 Ereignisses, und es wird in dem Moment verdrängt, in dem tatsächlich eine
 Zusammenfassung läuft.
 
+**Eine Anfrage, die der Provider als zu lang ablehnt, wird kompaktiert und noch
+einmal gesendet**, unabhängig davon, was der Auslöser sagte, sodass ein im Profil zu
+groß angegebenes Fenster eine Compaction kostet und nicht den Zug. Eine
+Zusammenfassungsanfrage zählt zum Anfragelimit des Runs.
+
 **Eine Zusammenfassung sagt, dass sie stattfindet.** Sie ist eine ganze
 Modellanfrage zwischen zwei eigenen des Zuges, bei der sonst nichts streamt — der
 Chat blieb früher für ihre Dauer stehen, was sich wie ein kaputter Bildschirm liest
@@ -3340,11 +3343,18 @@ zeigt jetzt, was gerade zusammengefasst wird, während es geschieht. Nur die
 zusammenfassende Strategie: Die anderen bearbeiten eine Liste und kehren zurück.
 
 **Eine Zusammenfassung wird erfasst.** Die Strategie schreibt sie über einen Agent,
-den sie selbst baut und den kein Budget-Guard umschließt, deshalb misst die
-Capability den Verbrauch des Runs über den Hook hinweg und bucht die Differenz auf
-das Konto des Runs. Sie wird festgehalten statt verhindert: Der Guard lehnt bei der
-_nächsten_ Anfrage ab, deshalb stoppt eine Compaction, die ein Cap überschreitet,
-den Run danach und nicht während ihrer selbst.
+den sie selbst baut und den kein Budget-Guard umschließt, deshalb wird jede Antwort,
+die diesem Agent berechnet wird, auf das Konto des Runs gebucht, mit der Rechnung
+des Providers, wo er eine liefert. Eine Zusammenfassung wird übersprungen, wenn der
+Run bereits an einem Cap steht, und eine, die ein Cap überschreitet, stoppt den Run,
+bevor die Anfrage hinausgeht, für die sie gemacht wurde.
+
+**Ein Run erfasst jeden Tool-Aufruf, den er gemacht hat, was auch immer komprimiert wurde.**
+Eine Komprimierung mitten in einem Run nimmt dessen frühere Nachrichten aus der
+History, mit der er endet. Sein Transkript, seine Freigaben und was er an einen
+Workflow-Schritt oder einen Kanal übergibt, führen trotzdem jeden seiner Aufrufe mit
+dem Ergebnis, das er zurückgab, gelesen aus dem, was die Komprimierung ersetzt hat.
+Aufrufe aus früheren Zügen werden nicht erneut erfasst.
 
 **Die Anzeige daneben gehört nicht zu dieser Bindung.** Wie voll das Fenster war,
 meldet jeder Agent, ob er komprimiert oder nicht — siehe
@@ -4021,6 +4031,8 @@ der Aufruf erscheint als gewöhnlicher Schritt. Verfolgt in
 
 ## Nächste Schritte { #follow-ups }
 
+In Teams, Slack, WhatsApp und Telegram bietet **Nächste Schritte** dem Hauptagenten auch `offer_buttons` für gezielte Aktionen nach einer Antwort. Dafür ist kein Vorschlagsmodell erforderlich. Bis zu drei Schaltflächen sind möglich. Ein Link öffnet eine HTTPS-Adresse. Eine Antwort sendet ihre Beschriftung als nächste Nachricht. Automatische Vorschläge entfallen für diese Runde. Eine Antwort erteilt keine Genehmigung.
+
 Schaltflächen werden im Konsolenchat und den genannten Nachrichtenkanälen
 unterstützt. Öffentliche Widgets, gehostete Seiten und reine Embed-Sockets
 verarbeiten keine Vorschlagskarten und starten daher keinen kostenpflichtigen
@@ -4089,7 +4101,7 @@ benutze ich es“, und er darf vier Dinge ändern:
 | `config` | Gegen das Schema dieser Capability validiert, **beim Veröffentlichen**, nicht zur Laufzeit |
 | `approval` | `default` \ | `required` \ | `never` für jedes Tool, das die Capability beisteuert |
 | `tool_approval` | Dasselbe, pro Tool, überschreibt `approval` |
-| `tool_overrides` | Der `name` und die `description`, die das Modell sieht, pro Tool |
+| `tool_overrides` | Pro Tool: der `name` und die `description`, die das Modell sieht, und `ui_visibility`, wer seine Aufrufe sieht |
 | `secret_id` | Welches Secret der Organisation eine deklarierte Schlüsselanforderung erfüllt |
 | `enabled` | Aus, ohne die Konfiguration zu verlieren |
 
@@ -4116,6 +4128,8 @@ einwirken.
     ohne dass etwas es meldet. Eine id, die keine solche Capability bereitstellt,
 
 wird beim Veröffentlichen abgelehnt, und ebenso ein Name, den kein Modell aufrufen könnte, oder einer, den schon ein anderes Tool des Agenten trägt - das einer anderen Capability oder eines, das die Plattform selbst hinzufügt, etwa `request_capability`. Auch darf ein neuer Name nicht mit `agenticos_` beginnen, dem Präfix der eigenen Tools der Plattform. Wer einen Aufruf freigeben darf, hängt nie von seinem Namen ab: Das Binding der Plattform markiert ihre eigenen Tools, und ein Aufruf hält diese Markierung fest, wenn er auf eine Freigabe wartet.
+
+`ui_visibility` entscheidet, was Menschen von den Aufrufen eines Tools sehen; das Modell liest immer das ganze Ergebnis. `public`, die Voreinstellung, zeigt alles. `redacted` zeigt Name und Argumente des Aufrufs und ersetzt sein Ergebnis durch `[REDACTED]`. `private` lässt den Aufruf weg. Wer die Konfiguration des Agents sehen darf, sieht weiterhin jeden Aufruf, mit einem Hinweis markiert. [Verborgene Tool-Aufrufe](../governance.md#hidden-tool-calls) nennt jede Oberfläche, die die Einstellung erreicht.
 
 ## Scopes { #scopes }
 

@@ -1,5 +1,5 @@
 ---
-source_sha: "fbe163114bb6"
+source_sha: "ec20dfc73c67"
 ---
 
 **Refresh models** en el catálogo del proveedor vuelve a obtener la lista y conserva la búsqueda y la selección. Junto a los modelos guardados de la organización, vuelve a cargar los perfiles guardados. Actualizar no guarda un modelo ni inicia un agente. Endpoint, clave de Vault, tipo de API y región aparecen según las capacidades del proveedor; las suscripciones personales utilizan los ajustes de su cuenta conectada.
@@ -216,6 +216,8 @@ Al entrar en el chat principal, el campo recibe el foco en cuanto permite escrib
 
 En el teléfono, mantenga un dedo sobre un mensaje para reaccionar o abrir sus acciones, y deslícelo hacia un lado para responder; consulte [Reacciones y acciones de los mensajes](#reactions). En el escritorio, las mismas acciones aparecen al dejar el puntero sobre un mensaje.
 
+La vista previa de HTML carga las imágenes con rutas relativas desde la carpeta del archivo HTML con tus permisos actuales. Si falta una imagen, el resto de la página sigue visible.
+
 Las importaciones CSS, imágenes y fuentes se resuelven respecto a su hoja de estilo mediante el mismo acceso autorizado. Las vistas previas permiten cuatro niveles anidados, 64 recursos, 8 MiB de entrada y 16 MiB de salida expandida. Los enlaces conservan su conversación o carpeta local original, registrada en la cronología del turno. Cambiar Work on no los redirige. Los turnos antiguos sin origen registrado no reciben enlaces inferidos. Abrir un archivo local sigue requiriendo su permiso nativo vigente.
 
 Los metadatos de enlaces guardan solo un identificador opaco del origen para los turnos locales. La relación con la carpeta permanece en el equipo que inició el turno, limitada a su cuenta y organización; otros participantes y equipos no pueden resolver esos enlaces. Los orígenes antiguos con una ruta local se omiten al leer turnos guardados.
@@ -237,6 +239,12 @@ Los enlaces web de las respuestas usan la misma política de favicon, sin depend
 Una ejecución fallida muestra el error separado de la respuesta y fuera de las herramientas plegadas, incluso después de recargar la conversación. El filtro de contenido del proveedor tiene una explicación explícita; las respuestas originales del proveedor y los errores históricos desconocidos no se copian a transcripciones compartidas. El trabajo parcial sigue disponible y no se presenta como terminado.
 
 Los adjuntos permanecen dentro del cuadro de mensaje en una fila desplazable. Las imágenes seguras muestran una miniatura local durante la carga; un indicador giratorio señala las cargas pendientes sin inventar porcentajes. Los subrayados de pestañas y las selecciones segmentadas se deslizan entre opciones; con movimiento reducido, cambian de inmediato.
+
+En el editor del chat, escribe `-`, `*` o `1.` seguido de un espacio. **Mayús+Enter** continúa la lista. **Tab** y **Mayús+Tab** cambian la sangría. En un elemento vacío, **Retroceso** o **Mayús+Enter** termina la lista. **Enter** envía el mensaje en Markdown. Para ver la sintaxis resaltada mientras escribes, inicia un bloque de código con tres acentos graves y el nombre del lenguaje, por ejemplo `python`.
+
+Sin destinatario, el botón de envío permanece desactivado y puedes seguir editando. Elige un agente o un flujo de trabajo para enviar el borrador. En el editor vacío, **Cmd+Z** o **Ctrl+Z** recupera el último texto borrado de ese chat. Los archivos ya enviados se quedan en el mensaje original.
+
+Si la lista de agentes no carga, abre el selector y vuelve a intentarlo. Si falla la actualización, se conserva tu selección. Las preguntas respondidas muestran las etiquetas elegidas. Las respuestas largas se ajustan al ancho de la tarjeta.
 
 Los chats nuevos muestran hasta cuatro sugerencias del agente activo debajo del editor, o dos por encima en el teléfono. Al seleccionar una, se añade al borrador editable. Al escribir se ocultan sin mover el editor; borrar el borrador las restaura. La indicación fija de comandos `/` y recursos `@` sigue visible al enfocar el campo vacío. Confirmar un carácter con IME no envía el mensaje.
 
@@ -388,6 +396,13 @@ instantánea que querías conservar.
     la de serie o de una que tú guardaste.
 
 ## Tus agents en la barra lateral { #agents-sidebar }
+
+**Explore** muestra los agentes con los que puedes conversar y las aplicaciones
+publicadas que puedes abrir en esta organización. Busca por nombre o filtra
+por departamento, tipo, categoría o etiqueta. **My departments** usa tus grupos
+actuales. Fija una tarjeta en la barra lateral. Los elementos fijados y los
+recientes se guardan por cuenta, organización y navegador. El selector del
+chat muestra esos agentes primero y busca por nombre y descripción.
 
 La sección **Agents** de la barra lateral del chat muestra los agents que trabajan para ti: los que fijaste, los cinco que usaste más recientemente en las últimas dos semanas, los cinco que creaste y editaste en ese tiempo (también borradores) y cualquier agent con una ejecución en tu nombre. Primero el que más te necesita: esperándote, después detenido, trabajando, pensando, con una respuesta sin abrir y, al final, inactivo. Solo cuentan tus propias ejecuciones: los chats que empezaste, las rutinas que creaste y el trabajo que un agent delegó por ti. La ejecución de otra persona con un agent compartido aparece en la página del agent, no aquí.
 

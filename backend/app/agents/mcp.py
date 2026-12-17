@@ -35,6 +35,7 @@ from uuid import UUID
 import httpx2
 from pydantic import JsonValue, TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
+from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.exceptions import ApprovalRequired, CallDeferred, ModelRetry, ToolFailed
 
 # At import, not on the first turn: `pydantic_ai.mcp` brings in fastmcp's client,
@@ -54,7 +55,14 @@ from pydantic_ai.toolsets import AbstractToolset, WrapperToolset
 from pydantic_ai.toolsets.abstract import ToolsetTool
 
 from app.agents.deps import AgentDeps
-from app.agents.mcp_apps import McpAppResults, app_client, visible_to_model
+from app.agents.instruction_authority import InstructionSource, lowered_text
+from app.agents.mcp_apps import (
+    McpAppResults,
+    app_client,
+    personal_headers,
+    pin_endpoint,
+    visible_to_model,
+)
 from app.agents.spec import ApprovalMode, McpApproval
 from app.agents.untrusted_text import as_data
 from app.core.platform_tool_policy import (
@@ -235,7 +243,7 @@ class McpServerSpec:
 
     name: str
     url: str
-    headers: dict[str, str] = field(default_factory=dict)
+    headers: dict[str, str] = field(default_factory=dict, repr=False)
     # None = expose every tool the server offers.
     allowed_tools: list[str] | None = None
     test: bool = False
@@ -432,11 +440,11 @@ async def _mcp_transport(
         from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
         limits = httpx2.Timeout(timeout, connect=CONNECT_TIMEOUT_SECS)
-        async with (
-            create_mcp_http_client(headers=headers or None, timeout=limits) as http_client,
-            streamable_http_client(url, http_client=http_client) as (read, write),
-        ):
-            yield read, write
+        async with create_mcp_http_client(headers=headers or None, timeout=limits) as http_client:
+            if personal_headers(headers):
+                pin_endpoint(http_client, url)
+            async with streamable_http_client(url, http_client=http_client) as (read, write):
+                yield read, write
 
 
 async def probe_mcp_server(
@@ -603,10 +611,12 @@ def _make_toolset(spec: McpServerSpec) -> Any:
     Repeats stay bounded by the run's step limit.
     """
     prefix = tool_prefix(spec.name)
-    if apps_served(spec):
+    if apps_served(spec) or (not spec.in_process and personal_headers(spec.headers)):
         # A client of our own: one that says it shows pages, and reads a page whole.
         server: Any = MCPToolset(
-            app_client(spec.url, spec.headers, init_timeout=CONNECT_TIMEOUT_SECS),
+            app_client(
+                spec.url, spec.headers, init_timeout=CONNECT_TIMEOUT_SECS, pages=apps_served(spec)
+            ),
             id=f"mcp-{prefix}",
             tool_error_behavior="failed",
             include_instructions=spec.include_instructions,
@@ -1226,3 +1236,69 @@ async def build_mcp_toolsets(specs: list[McpServerSpec]) -> list[Any]:
     if not specs:
         return []
     return [toolset for _spec, toolset in await probe_toolsets(specs) if toolset is not None]
+
+
+@dataclass
+class InstructionsApart(WrapperToolset[Any]):
+    """An MCP server whose instructions are stated in a block of their own, not the system prompt.
+
+    The server's operator wrote them, not the agent's publisher, so the run sends
+    them as information (`none` authority). They are read through the whole
+    chain of wrappers, which can still withhold them - a server left out on a
+    name clash, or one whose authorization lapsed.
+    """
+
+    async def get_instructions(
+        self, ctx: RunContext[Any]
+    ) -> str | InstructionPart | Sequence[str | InstructionPart] | None:
+        return None
+
+    async def server_instructions(self, ctx: RunContext[Any]) -> str | None:
+        """What the server tells its clients, or nothing."""
+        found = await self.wrapped.get_instructions(ctx)
+        parts = (
+            [] if found is None else [found] if isinstance(found, str | InstructionPart) else found
+        )
+        text = "\n\n".join(
+            part if isinstance(part, str) else part.content for part in parts
+        ).strip()
+        return text or None
+
+
+def instructions_apart(
+    toolsets: Sequence[AbstractToolset[Any]],
+) -> tuple[list[AbstractToolset[Any]], list[AbstractCapability[Any]], list[InstructionSource]]:
+    """`toolsets`, with each MCP server that sends instructions sending them below operator.
+
+    The instructions become a block per server, named as the server's toolset
+    is (`mcp-<prefix>`), at `none` authority.
+    """
+    kept: list[AbstractToolset[Any]] = []
+    blocks: list[AbstractCapability[Any]] = []
+    sources: list[InstructionSource] = []
+    for toolset in toolsets:
+        server = _instructing_server(toolset)
+        if server is None:
+            kept.append(toolset)
+            continue
+        block, name = server
+        apart = InstructionsApart(toolset)
+        kept.append(apart)
+        blocks.append(lowered_text(block, apart.server_instructions, "none"))
+        sources.append(InstructionSource("mcp_server", "none", name=name))
+    return kept, blocks, sources
+
+
+def _instructing_server(toolset: AbstractToolset[Any]) -> tuple[str, str] | None:
+    """The block id and name of the MCP server in `toolset` that sends instructions, if one does."""
+    name: str | None = None
+    current: AbstractToolset[Any] | None = toolset
+    while current is not None:
+        if isinstance(current, ResilientMcpToolset):
+            name = current.name
+        if isinstance(current, MCPToolset):
+            if not current.include_instructions or current.id is None:
+                return None
+            return current.id, name or current.id.removeprefix("mcp-")
+        current = current.wrapped if isinstance(current, WrapperToolset) else None
+    return None

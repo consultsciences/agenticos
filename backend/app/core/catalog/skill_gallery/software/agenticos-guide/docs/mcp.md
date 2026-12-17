@@ -31,7 +31,7 @@ Atlassian works alongside a streamable-HTTP one with nothing to configure.
 | `auth_token` | Sealed in the [vault](https://vstorm-co.github.io/agenticos/secrets/), never returned by any endpoint |
 | `allowed_tools` | An allowlist, or null for "everything the server offers". A binding narrows within it — see below |
 | `is_enabled` | Off without losing the credential |
-| `include_instructions` | Add the server's own `initialize` instructions to the agent's. Off by default - they are the server operator's text, read as the agent's own - and switched on in the connection's Edit dialog |
+| `include_instructions` | Send the server's own `initialize` instructions to the model. They go as information, at `none` authority, never as instructions ([instruction authority](https://vstorm-co.github.io/agenticos/security/#instruction-authority)). A [voice call](https://vstorm-co.github.io/agenticos/voice/#what-a-call-can-use) leaves them out. Off by default - they are the server operator's text - and switched on in the connection's Edit dialog |
 | `mcp_apps` | Show the page a tool comes with ([MCP Apps](#pages-a-tool-comes-with)) under the answer in web chat, and let it call this server's tools. Off by default - the page is the server operator's code - and switched on in the connection's Edit dialog |
 | `last_status` | What the last probe found, and when |
 
@@ -390,6 +390,28 @@ Three modes, which is the only thing that really varies between servers.
     generic instructions are the main reason token setup fails.
 
     `PATCH` with `auth_token: ""` clears it.
+
+    If you manage MCP for the organization, choose **Personal servers** in the
+    server list. Enter a name, tool prefix and HTTPS endpoint. Add each variable
+    with its header and label, then choose **Publish**. Members connect from
+    the gallery. Enter only field definitions here. An edit or withdrawal
+    revokes existing grants even if you publish the same definition again.
+
+    For a server that requires several headers, the deployment administrator
+    can add `personal_fields` to a token entry in
+    `backend/app/core/catalog/mcp_servers.json`. Set a fixed HTTPS URL for
+    Streamable HTTP. Each item defines one variable and its destination header.
+    For example, use `{"name":"KEY","label":"API key","header":"X-Service-Key"}`.
+    You can also set `description`, `type` (`text` or `password`), `required` and
+    `sensitive`. Fields default to required, masked passwords. Define up to
+    twelve unique fields and require at least one. Headers start with
+    `X-Service-`, `X-Account-`, `X-API-`, `X-User-`, `X-Client-` or `X-Tenant-`.
+
+    Each member enters their own values. The console sends `auth_fields` and
+    the catalog's `field_revision`. The vault encrypts the whole set, including
+    text fields. Replacing it requires all required values again. A new endpoint
+    or mapping invalidates the previous grant. Requests cannot redirect those
+    headers to another path or host.
 
 === "OAuth 2.1"
 

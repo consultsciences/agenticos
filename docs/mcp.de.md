@@ -1,5 +1,5 @@
 ---
-source_sha: "bc33017c3920"
+source_sha: "99048c10a82b"
 ---
 
 # MCP — die Tools, die hier niemand schreiben muss { #mcp-the-tools-nobody-here-has-to-write }
@@ -38,7 +38,7 @@ konfigurieren wäre.
 | `auth_token` | Im [Vault](secrets.md) versiegelt, von keinem Endpunkt je zurückgegeben |
 | `allowed_tools` | Eine Allowlist, oder null für „alles, was der Server anbietet“. Ein Binding grenzt darin weiter ein — siehe unten |
 | `is_enabled` | Aus, ohne die Zugangsdaten zu verlieren |
-| `include_instructions` | Fügt die eigenen `initialize`-Anweisungen des Servers zu denen des Agenten hinzu. Standardmäßig aus - es ist der Text des Serverbetreibers, gelesen als Anweisungen des Agenten - und im Edit-Dialog der Verbindung eingeschaltet |
+| `include_instructions` | Sendet die eigenen `initialize`-Anweisungen des Servers an das Modell. Sie gehen als Information, auf der Stufe `none`, nie als Anweisungen ([Autorität von Anweisungen](security.md#instruction-authority)). Ein [Sprachanruf](voice.md#what-a-call-can-use) lässt sie weg. Standardmäßig aus - es ist der Text des Serverbetreibers - und im Edit-Dialog der Verbindung eingeschaltet |
 | `mcp_apps` | Zeigt die Seite, die ein Tool mitbringt ([MCP Apps](#pages-a-tool-comes-with)), im Web-Chat unter der Antwort an und lässt sie die Tools dieses Servers aufrufen. Standardmäßig aus - die Seite ist Code des Serverbetreibers - und im Edit-Dialog der Verbindung eingeschaltet |
 | `last_status` | Was die letzte Prüfung ergeben hat, und wann |
 
@@ -428,6 +428,30 @@ unterscheidet.
     scheitert.
 
     `PATCH` mit `auth_token: ""` löscht es.
+
+    Wenn Sie MCP für die Organisation verwalten, wählen Sie **Persönliche Server**
+    in der Serverliste. Geben Sie Name, Werkzeugpräfix und HTTPS-Adresse ein.
+    Fügen Sie jede Variable mit Header und Bezeichnung hinzu und wählen Sie
+    **Veröffentlichen**. Mitglieder verbinden sich über die Galerie. Geben Sie
+    hier nur Felddefinitionen ein. Eine Änderung oder Löschung widerruft auch
+    bei erneuter Veröffentlichung derselben Definition alle bisherigen Freigaben.
+
+    Für Server mit mehreren Headern kann der Administrator der Installation
+    `personal_fields` zu einem Token-Eintrag in
+    `backend/app/core/catalog/mcp_servers.json` hinzufügen. Geben Sie eine feste
+    HTTPS-URL für Streamable HTTP an. Jedes Feld definiert eine Variable und
+    einen Header, etwa `{"name":"KEY","label":"API key","header":"X-Service-Key"}`.
+    Optional sind `description`, `type` (`text` oder `password`), `required` und
+    `sensitive`. Standardmäßig sind die Felder maskierte Passwortpflichtfelder.
+    Definieren Sie bis zu zwölf eindeutige Felder mit mindestens einem Pflichtfeld.
+    Header beginnen mit `X-Service-`, `X-Account-`, `X-API-`, `X-User-`,
+    `X-Client-` oder `X-Tenant-`.
+
+    Jedes Mitglied gibt eigene Werte ein. Die Konsole sendet `auth_fields` und
+    `field_revision` aus dem Katalog. Der Tresor verschlüsselt alle Felder,
+    auch Textfelder. Bei einer Änderung sind alle Pflichtfelder neu einzugeben.
+    Eine neue URL oder Zuordnung macht die alte Freigabe ungültig.
+    Weiterleitungen können die Header nicht an andere Pfade oder Hosts senden.
 
 === "OAuth 2.1"
 

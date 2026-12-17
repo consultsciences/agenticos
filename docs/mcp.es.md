@@ -1,5 +1,5 @@
 ---
-source_sha: "bc33017c3920"
+source_sha: "99048c10a82b"
 ---
 
 # MCP — las herramientas que aquí nadie tiene que escribir { #mcp-the-tools-nobody-here-has-to-write }
@@ -37,7 +37,7 @@ Atlassian funciona junto a uno de HTTP en streaming sin nada que configurar.
 | `auth_token` | Sellado en el [vault](secrets.md), nunca devuelto por ningún endpoint |
 | `allowed_tools` | Una lista de permitidos, o null para «todo lo que ofrezca el servidor». Una vinculación estrecha dentro de ella — ver más abajo |
 | `is_enabled` | Apagarla sin perder la credencial |
-| `include_instructions` | Añade las instrucciones propias del servidor en `initialize` a las del agent. Apagado por defecto - es texto del operador del servidor, leído como instrucciones del agent - y se enciende en el diálogo Edit de la conexión |
+| `include_instructions` | Envía al modelo las instrucciones propias del servidor en `initialize`. Llegan como información, en el nivel `none`, nunca como instrucciones ([autoridad de las instrucciones](security.md#instruction-authority)). Una [llamada de voz](voice.md#what-a-call-can-use) las omite. Apagado por defecto - es texto del operador del servidor - y se enciende en el diálogo Edit de la conexión |
 | `mcp_apps` | Muestra la página que trae una herramienta ([MCP Apps](#pages-a-tool-comes-with)) bajo la respuesta en el chat web, y le deja llamar a las herramientas de este servidor. Apagado por defecto - la página es código del operador del servidor - y se enciende en el diálogo Edit de la conexión |
 | `last_status` | Qué encontró el último sondeo, y cuándo |
 
@@ -424,6 +424,29 @@ Tres modos, que es lo único que varía de verdad entre servidores.
     configuración de un token.
 
     `PATCH` con `auth_token: ""` lo borra.
+
+    Si administras MCP para la organización, elige **Personal servers** en la
+    lista de servidores. Introduce el nombre, el prefijo de herramientas y la
+    dirección HTTPS. Añade cada variable con su cabecera y etiqueta, y elige
+    **Publish**. Los miembros se conectan desde la galería. Introduce aquí solo
+    definiciones de campos. Editar o retirar una definición revoca los permisos
+    anteriores, aunque vuelvas a publicar la misma definición.
+
+    Para servidores que requieren varias cabeceras, el administrador de la
+    instalación puede añadir `personal_fields` a una entrada de token en
+    `backend/app/core/catalog/mcp_servers.json`. Indica una URL HTTPS fija para
+    Streamable HTTP. Cada elemento define una variable y una cabecera, por
+    ejemplo `{"name":"KEY","label":"API key","header":"X-Service-Key"}`. También
+    admite `description`, `type` (`text` o `password`), `required` y `sensitive`.
+    Por defecto son campos de contraseña obligatorios y enmascarados. Define
+    hasta doce campos únicos, al menos uno obligatorio. Las cabeceras empiezan
+    por `X-Service-`, `X-Account-`, `X-API-`, `X-User-`, `X-Client-` o `X-Tenant-`.
+
+    Cada miembro introduce sus propios valores. La consola envía `auth_fields`
+    y `field_revision` del catálogo. La bóveda cifra todos los campos, incluidos
+    los de texto. Al sustituirlos, vuelve a rellenar los obligatorios.
+    Un cambio de URL o de asignación invalida el permiso anterior. Una
+    redirección no puede enviar las cabeceras a otra ruta u otro servidor.
 
 === "OAuth 2.1"
 

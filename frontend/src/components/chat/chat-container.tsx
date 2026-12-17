@@ -21,9 +21,13 @@ import {
   useWorkflows,
 } from "@/hooks";
 import type { ChatTesting, SteerDraft } from "@/hooks/use-chat";
-import { AgentPicker, isChattable } from "./agent-picker";
+import { AgentPicker, isChattable, isRunnable } from "./agent-picker";
 import { ChatApprovalSelector } from "./chat-approval-selector";
-import { useChatModelOverride, useSavedChatControls } from "@/hooks/use-saved-chat-controls";
+import {
+  locksAskAll,
+  useChatModelOverride,
+  useSavedChatControls,
+} from "@/hooks/use-saved-chat-controls";
 import { ChatControls } from "./chat-controls";
 import { useMainChat, useMinimalComposer } from "./main-chat-context";
 import {
@@ -245,6 +249,7 @@ export function ChatContainer({
   const { agents, isLoading: agentsLoading } = useAgents({ includeArchived: true });
   const selectedAgentId = useAgentSelectionStore((state) => state.selectedAgentId);
   const selectedAgent = agents.find((agent) => agent.id === selectedAgentId);
+  const askAllLocked = locksAskAll(selectedAgent);
   const agentModel = selectedAgent?.published_model ?? null;
   const { profiles } = useModelProviders();
   const effectiveProfileId = useChatModelOverride(
@@ -563,6 +568,7 @@ export function ChatContainer({
     reportVisual,
   } = useChat({
     conversationId: currentConversationId,
+    askAllLocked,
     requestedQuestionRunId:
       currentConversationId === requestedConversationId ? requestedQuestionRunId : null,
     onConversationListable: handleConversationListable,
@@ -967,6 +973,7 @@ export function ChatContainer({
     <>
       <LocalAccessDialog />
       <ChatUI
+        askAllLocked={askAllLocked}
         composerDraft={composerDraft}
         hasEarlierMessages={hasEarlierMessages}
         isLoadingEarlier={isLoadingEarlier}
@@ -1038,6 +1045,10 @@ export function ChatContainer({
         }
         onRetryAccess={access.retry}
         sendMessage={send}
+        missingRecipient={
+          !selectedWorkflow &&
+          (!selectedAgentId || (!agentFixed && (!selectedAgent || !isRunnable(selectedAgent))))
+        }
         steers={steers}
         // Kept here as well as pushed into the hook, because the context gauge is a
         // share of *this* model's window: a switch has to move the figure at once,
@@ -1102,6 +1113,8 @@ interface EnvironmentControls {
 }
 
 interface ChatUIProps {
+  /** The selected agent hides calls this person may not see; see `locksAskAll`. */
+  askAllLocked: boolean;
   environmentControls?: EnvironmentControls;
   composerDraft?: ComposerDraft;
   hasEarlierMessages: boolean;
@@ -1183,6 +1196,7 @@ interface ChatUIProps {
   readOnly: boolean;
   accessState?: "checking" | "error" | "routine";
   onRetryAccess: () => void;
+  missingRecipient: boolean;
   sendMessage: (
     content: string,
     fileIds?: string[],
@@ -1258,6 +1272,7 @@ function ChatUI(props: ChatUIProps) {
 }
 
 function ChatUIContent({
+  askAllLocked,
   environmentControls,
   hasEarlierMessages,
   isLoadingEarlier,
@@ -1296,6 +1311,7 @@ function ChatUIContent({
   readOnly,
   accessState,
   onRetryAccess,
+  missingRecipient,
   sendMessage,
   onModelProfileChange,
   onApprovalModeChange,
@@ -1344,6 +1360,8 @@ function ChatUIContent({
   onVisualReport,
 }: ChatUIProps) {
   const composerFocusRequest = useConversationStore((state) => state.composerFocusRequest);
+  // A new chat receiving its first server ID is still the same draft scope.
+  const createdId = useConversationStore((state) => state.createdConversationId);
   const t = useTranslations("chat");
   const latestRoutineAnswer = messages.findLast(
     (message) =>
@@ -2202,6 +2220,8 @@ function ChatUIContent({
                                   !compact && !onCall && !(showDailyBriefing && phoneLayout)
                                 }
                                 focusRequest={composerFocusRequest}
+                                missingRecipient={missingRecipient}
+                                undoScope={`${activeOrgId}:${conversationId === createdId ? "" : (conversationId ?? "")}`}
                                 onSend={sendMessage}
                                 // Mentions address the agent the thread is talking to -
                                 // in a fixed window (the test panel, the Architect) the
@@ -2257,6 +2277,7 @@ function ChatUIContent({
                                     {(mainChat || !agentFixed) && <AgentPicker />}
                                     {!minimalComposer && (
                                       <ChatApprovalSelector
+                                        askAllLocked={askAllLocked}
                                         onChange={onApprovalModeChange}
                                         disabled={isProcessing || readOnly}
                                       />
@@ -2338,6 +2359,7 @@ function ChatUIContent({
                                       <div className="contents" data-chat-approval>
                                         <ChatApprovalSelector
                                           iconOnly
+                                          askAllLocked={askAllLocked}
                                           tour="chat-approval-mode"
                                           onChange={onApprovalModeChange}
                                           disabled={isProcessing || readOnly}
@@ -2360,6 +2382,7 @@ function ChatUIContent({
                                       <div className="contents" data-chat-approval>
                                         <ChatApprovalSelector
                                           iconOnly
+                                          askAllLocked={askAllLocked}
                                           onChange={onApprovalModeChange}
                                           disabled={isProcessing || readOnly}
                                         />
